@@ -32,6 +32,14 @@ function formatBRL(val) {
   return num.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
+function getTodayDate() {
+  const d = new Date();
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export default function Dashboard() {
   const router = useRouter();
   const now = new Date();
@@ -75,7 +83,7 @@ export default function Dashboard() {
   const [showMovModal, setShowMovModal] = useState(false);
   const [movTarget, setMovTarget] = useState(null);
   const [editingMov, setEditingMov] = useState(null);
-  const [movForm, setMovForm] = useState({ tipo: 'extra_50', horas: '', data_registro: '' });
+  const [movForm, setMovForm] = useState({ tipo: 'extra_50', horas: '', data_registro: getTodayDate() });
 
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [detailEmployee, setDetailEmployee] = useState(null);
@@ -239,7 +247,7 @@ export default function Dashboard() {
     if (!fromDetail) setDetailEmployee(null);
     setMovTarget(emp);
     setEditingMov(null);
-    setMovForm({ tipo: 'extra_50', horas: '', data_registro: '' });
+    setMovForm({ tipo: 'extra_50', horas: '', data_registro: getTodayDate() });
     setShowMovModal(true);
   };
 
