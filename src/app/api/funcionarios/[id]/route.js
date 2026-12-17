@@ -1,4 +1,5 @@
 import sql from '@/lib/db';
+import { normalizeCpf } from '@/lib/cpf';
 import { NextResponse } from 'next/server';
 
 // GET /api/funcionarios/[id] - Buscar colaborador unificado por ID (UUID ou id_loja)
@@ -38,6 +39,9 @@ export async function GET(request, { params }) {
     }
     return NextResponse.json(result[0]);
   } catch (err) {
+    if (err.code === '23505' && String(err.message).includes('cpf')) {
+      return NextResponse.json({ error: 'Este CPF já está cadastrado para outro colaborador.' }, { status: 409 });
+    }
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }
@@ -47,11 +51,18 @@ export async function PUT(request, { params }) {
   try {
     const { id } = await params;
     const body = await request.json();
-    const { id_loja, nome, telefone, loja, data_admissao, ativo, saldo_inicial, valorConta, contaPDF, holeritePDF } = body;
+    const { id_loja, nome, cpf, telefone, loja, data_admissao, ativo, saldo_inicial, valorConta, contaPDF, holeritePDF } = body;
 
     const fieldsToUpdate = {};
     if (id_loja !== undefined) fieldsToUpdate.id_loja = id_loja ? parseInt(id_loja) : null;
     if (nome !== undefined) fieldsToUpdate.nome = nome;
+    if (cpf !== undefined) {
+      const cleanCpf = normalizeCpf(cpf);
+      if (cleanCpf && cleanCpf.length !== 11) {
+        return NextResponse.json({ error: 'CPF inválido. Informe os 11 dígitos.' }, { status: 400 });
+      }
+      fieldsToUpdate.cpf = cleanCpf;
+    }
     if (telefone !== undefined) fieldsToUpdate.telefone = telefone;
     if (loja !== undefined) fieldsToUpdate.loja = loja;
     if (data_admissao !== undefined) fieldsToUpdate.data_admissao = data_admissao || null;
@@ -73,6 +84,9 @@ export async function PUT(request, { params }) {
     }
     return NextResponse.json(result[0]);
   } catch (err) {
+    if (err.code === '23505' && String(err.message).includes('cpf')) {
+      return NextResponse.json({ error: 'Este CPF já está cadastrado para outro colaborador.' }, { status: 409 });
+    }
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }
@@ -84,6 +98,9 @@ export async function DELETE(request, { params }) {
     await sql`DELETE FROM colaboradores WHERE id::text = ${id} OR id_loja::text = ${id}`;
     return NextResponse.json({ success: true });
   } catch (err) {
+    if (err.code === '23505' && String(err.message).includes('cpf')) {
+      return NextResponse.json({ error: 'Este CPF já está cadastrado para outro colaborador.' }, { status: 409 });
+    }
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }

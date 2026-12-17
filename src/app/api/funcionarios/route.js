@@ -1,4 +1,5 @@
 import sql from '@/lib/db';
+import { normalizeCpf } from '@/lib/cpf';
 import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -25,6 +26,7 @@ export async function GET(request) {
             c.id, 
             c.id_loja,
             c.nome, 
+            c.cpf,
             c.telefone, 
             c.loja, 
             c.data_admissao, 
@@ -50,6 +52,7 @@ export async function GET(request) {
             c.id, 
             c.id_loja,
             c.nome, 
+            c.cpf,
             c.telefone, 
             c.loja, 
             c.data_admissao, 
@@ -76,6 +79,7 @@ export async function GET(request) {
             c.id, 
             c.id_loja,
             c.nome, 
+            c.cpf,
             c.telefone, 
             c.loja, 
             c.data_admissao, 
@@ -100,6 +104,7 @@ export async function GET(request) {
             c.id, 
             c.id_loja,
             c.nome, 
+            c.cpf,
             c.telefone, 
             c.loja, 
             c.data_admissao, 
@@ -137,10 +142,15 @@ export async function GET(request) {
 export async function POST(request) {
   try {
     const body = await request.json();
-    const { id_loja, nome, telefone, loja, data_admissao, saldo_inicial, valorConta, ativo } = body;
+    const { id_loja, nome, cpf, telefone, loja, data_admissao, saldo_inicial, valorConta, ativo } = body;
 
     if (!nome) {
       return NextResponse.json({ error: 'O nome é obrigatório' }, { status: 400 });
+    }
+
+    const cleanCpf = normalizeCpf(cpf);
+    if (cleanCpf && cleanCpf.length !== 11) {
+      return NextResponse.json({ error: 'CPF inválido. Informe os 11 dígitos.' }, { status: 400 });
     }
 
     const numIdLoja = id_loja ? parseInt(id_loja) : null;
@@ -152,6 +162,7 @@ export async function POST(request) {
       INSERT INTO colaboradores (
         id_loja, 
         nome, 
+        cpf,
         telefone, 
         loja, 
         data_admissao, 
@@ -162,6 +173,7 @@ export async function POST(request) {
       VALUES (
         ${numIdLoja}, 
         ${nome}, 
+        ${cleanCpf},
         ${telefone || ''}, 
         ${loja || ''}, 
         ${data_admissao || null}, 
@@ -174,6 +186,9 @@ export async function POST(request) {
 
     return NextResponse.json(result[0], { status: 201 });
   } catch (err) {
+    if (err.code === '23505' && String(err.message).includes('cpf')) {
+      return NextResponse.json({ error: 'Este CPF já está cadastrado para outro colaborador.' }, { status: 409 });
+    }
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }

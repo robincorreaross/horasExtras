@@ -2,6 +2,18 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse } from 'next/server'
 
 export async function updateSession(request) {
+  // Portal do funcionário tem autenticação própria via CPF (cookie assinado)
+  if (
+    request.nextUrl.pathname.startsWith('/portal') ||
+    request.nextUrl.pathname.startsWith('/api/portal')
+  ) {
+    return NextResponse.next({
+      request: {
+        headers: request.headers,
+      },
+    })
+  }
+
   let supabaseResponse = NextResponse.next({
     request: {
       headers: request.headers,

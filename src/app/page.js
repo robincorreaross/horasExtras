@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import ContasView from '@/components/ContasView';
+import { formatCpf, onlyDigits } from '@/lib/cpf';
 
 const MONTH_NAMES = [
   'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
@@ -72,6 +73,7 @@ export default function Dashboard() {
   const [empForm, setEmpForm] = useState({
     id_loja: '',
     nome: '',
+    cpf: '',
     telefone: '',
     loja: LOJAS[1],
     data_admissao: '',
@@ -145,8 +147,10 @@ export default function Dashboard() {
 
   const filteredFuncionarios = funcionarios.filter(func => {
     const term = searchTerm.toLowerCase();
+    const termDigits = onlyDigits(searchTerm);
     return (
       (func.nome && func.nome.toLowerCase().includes(term)) ||
+      (func.cpf && (func.cpf.includes(term) || (termDigits && onlyDigits(func.cpf).includes(termDigits)))) ||
       (func.telefone && func.telefone.includes(term)) ||
       (func.loja && func.loja.toLowerCase().includes(term)) ||
       (func.id_loja && String(func.id_loja).includes(term))
@@ -177,6 +181,7 @@ export default function Dashboard() {
     setEmpForm({
       id_loja: '',
       nome: '',
+      cpf: '',
       telefone: '',
       loja: LOJAS[1],
       data_admissao: '',
@@ -192,6 +197,7 @@ export default function Dashboard() {
     setEmpForm({
       id_loja: emp.id_loja || '',
       nome: emp.nome,
+      cpf: emp.cpf ? formatCpf(emp.cpf) : '',
       telefone: emp.telefone || '',
       loja: emp.loja || LOJAS[1],
       data_admissao: emp.data_admissao ? emp.data_admissao.split('T')[0] : '',
@@ -209,21 +215,39 @@ export default function Dashboard() {
         return;
       }
 
+      const cpfDigits = onlyDigits(empForm.cpf);
+      if (cpfDigits.length > 0 && cpfDigits.length !== 11) {
+        addToast('CPF inválido. Informe os 11 dígitos ou deixe em branco.', 'error');
+        return;
+      }
+
+      let res;
       if (editingEmployee) {
-        await fetch(`/api/funcionarios/${editingEmployee.id}`, {
+        res = await fetch(`/api/funcionarios/${editingEmployee.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(empForm),
+          body: JSON.stringify({ ...empForm, cpf: cpfDigits || null }),
         });
-        addToast(`${empForm.nome} atualizado com sucesso!`, 'success');
       } else {
-        await fetch('/api/funcionarios', {
+        res = await fetch('/api/funcionarios', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(empForm),
+          body: JSON.stringify({ ...empForm, cpf: cpfDigits || null }),
         });
-        addToast(`${empForm.nome} cadastrado com sucesso!`, 'success');
       }
+
+      const data = await res.json();
+      if (!res.ok) {
+        addToast(data.error || 'Erro ao salvar colaborador', 'error');
+        return;
+      }
+
+      addToast(
+        editingEmployee
+          ? `${empForm.nome} atualizado com sucesso!`
+          : `${empForm.nome} cadastrado com sucesso!`,
+        'success'
+      );
       setShowEmployeeModal(false);
       fetchFuncionarios();
     } catch (err) {
@@ -469,6 +493,17 @@ export default function Dashboard() {
             <span className="icon">🧾</span>
             <span>Contas & Holerites</span>
           </button>
+
+          <a
+            href="/portal"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="sidebar-link"
+            style={{ textDecoration: 'none', marginTop: '0.5rem' }}
+          >
+            <span className="icon">📱</span>
+            <span>Portal do Funcionário ↗</span>
+          </a>
         </nav>
 
         <div className="sidebar-footer">
@@ -749,6 +784,7 @@ export default function Dashboard() {
                         <th onClick={() => handleSort('loja')} style={{ cursor: 'pointer' }}>
                           Loja {sortConfig.key === 'loja' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
                         </th>
+                        <th>CPF</th>
                         <th>Telefone WhatsApp</th>
                         <th onClick={() => handleSort('data_admissao')} style={{ cursor: 'pointer' }}>
                           Admissão {sortConfig.key === 'data_admissao' && (sortConfig.direction === 'asc' ? '↑' : '↓')}
@@ -767,6 +803,9 @@ export default function Dashboard() {
                           <td style={{ fontWeight: 600 }}>{emp.nome}</td>
                           <td>
                             <span className="badge badge-neutral">{emp.loja || 'Sem Loja'}</span>
+                          </td>
+                          <td style={{ color: 'var(--text-secondary)', fontFamily: 'monospace', fontSize: '0.85rem' }}>
+                            {emp.cpf ? formatCpf(emp.cpf) : <span style={{ color: 'var(--text-dim)' }}>—</span>}
                           </td>
                           <td style={{ color: 'var(--text-secondary)', fontFamily: 'monospace', fontSize: '0.85rem' }}>
                             {emp.telefone || <span style={{ color: 'var(--text-dim)' }}>Sem telefone</span>}
@@ -834,6 +873,19 @@ export default function Dashboard() {
                   placeholder="Ex: Raissa Rossi"
                   value={empForm.nome}
                   onChange={e => setEmpForm({ ...empForm, nome: e.target.value })}
+                />
+              </div>
+
+              <div className="form-group">
+                <label>CPF (para acesso ao Portal do Funcionário):</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  className="form-control"
+                  placeholder="000.000.000-00"
+                  maxLength={14}
+                  value={empForm.cpf}
+                  onChange={e => setEmpForm({ ...empForm, cpf: formatCpf(e.target.value) })}
                 />
               </div>
 
