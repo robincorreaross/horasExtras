@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { formatCpf, onlyDigits } from '@/lib/cpf';
 import './portal.css';
 
@@ -20,6 +20,8 @@ const TIPO_LABELS = {
 };
 
 const QUICK_HOURS = ['0.5', '1', '1.5', '2', '3', '4', '6', '8'];
+const TAB_SESSION_KEY = 'portal_tab_active';
+const IDLE_TIMEOUT_MS = 60 * 60 * 1000; // 60 minutos
 
 function getInitials(name) {
   if (!name) return '?';
@@ -52,11 +54,16 @@ function formatDatePt(dateValue) {
 }
 
 export default function PortalColaboradorPage() {
-  // 'checking' | 'cpf' | 'confirm' | 'authenticated'
+  // 'checking' | 'cpf' | 'confirm' | 'pin_setup' | 'pin_login' | 'authenticated'
   const [authStep, setAuthStep] = useState('checking');
   const [cpfInput, setCpfInput] = useState('');
+  const [pinInput, setPinInput] = useState('');
+  const [pinConfirmInput, setPinConfirmInput] = useState('');
   const [authError, setAuthError] = useState('');
+  const [authNotice, setAuthNotice] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
+  const [forgotLoading, setForgotLoading] = useState(false);
+  const [forgotSent, setForgotSent] = useState(false);
   const [candidate, setCandidate] = useState(null);
 
   // Dashboard state
@@ -81,6 +88,7 @@ export default function PortalColaboradorPage() {
 
   // Toasts
   const [toasts, setToasts] = useState([]);
+  const idleTimerRef = useRef(null);
 
   const addToast = useCallback((msg, type = 'info') => {
     const id = `${Date.now()}-${Math.random()}`;
@@ -89,6 +97,35 @@ export default function PortalColaboradorPage() {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3500);
   }, []);
+
+  const resetToCpfScreen = useCallback((noticeMessage = '') => {
+    try {
+      sessionStorage.removeItem(TAB_SESSION_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    setPortalData(null);
+    setCandidate(null);
+    setCpfInput('');
+    setPinInput('');
+    setPinConfirmInput('');
+    setAuthError('');
+    setForgotSent(false);
+    setAuthNotice(noticeMessage);
+    setAuthStep('cpf');
+  }, []);
+
+  const handleLogout = useCallback(async (reason = 'manual') => {
+    try {
+      await fetch('/api/portal/logout', { method: 'POST' });
+    } finally {
+      resetToCpfScreen(
+        reason === 'timeout'
+          ? 'Sua sessão foi encerrada automaticamente após 60 minutos de inatividade.'
+          : ''
+      );
+    }
+  }, [resetToCpfScreen]);
 
   const loadPortalData = useCallback(async (month = null, year = null) => {
     setLoadingData(true);
@@ -105,8 +142,7 @@ export default function PortalColaboradorPage() {
       });
 
       if (res.status === 401) {
-        setPortalData(null);
-        setAuthStep('cpf');
+        resetToCpfScreen();
         return;
       }
 
@@ -126,16 +162,58 @@ export default function PortalColaboradorPage() {
     } finally {
       setLoadingData(false);
     }
-  }, [addToast]);
+  }, [addToast, resetToCpfScreen]);
 
+  // ====== INITIAL CHECK: EXIGE NOVO LOGIN SE A PÁGINA/ABA FOI FECHADA ======
   useEffect(() => {
+    let isTabActive = false;
+    try {
+      isTabActive = sessionStorage.getItem(TAB_SESSION_KEY) === '1';
+    } catch {
+      isTabActive = false;
+    }
+
+    if (!isTabActive) {
+      // Página/aba foi fechada e aberta novamente: limpa qualquer cookie anterior
+      fetch('/api/portal/logout', { method: 'POST' })
+        .catch(() => {})
+        .finally(() => setAuthStep('cpf'));
+      return;
+    }
+
     loadPortalData();
   }, [loadPortalData]);
+
+  // ====== AUTO LOGOUT POR INATIVIDADE (60 MINUTOS) ======
+  useEffect(() => {
+    if (authStep !== 'authenticated') {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      return;
+    }
+
+    const resetIdleTimer = () => {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = setTimeout(() => {
+        handleLogout('timeout');
+      }, IDLE_TIMEOUT_MS);
+    };
+
+    const events = ['pointerdown', 'keydown', 'touchstart', 'scroll'];
+    events.forEach((ev) => window.addEventListener(ev, resetIdleTimer, { passive: true }));
+    resetIdleTimer();
+
+    return () => {
+      if (idleTimerRef.current) clearTimeout(idleTimerRef.current);
+      events.forEach((ev) => window.removeEventListener(ev, resetIdleTimer));
+    };
+  }, [authStep, handleLogout]);
 
   // ====== CPF LOOKUP ======
   const handleLookupCpf = async (e) => {
     e.preventDefault();
     setAuthError('');
+    setAuthNotice('');
+    setForgotSent(false);
 
     const digits = onlyDigits(cpfInput);
     if (digits.length !== 11) {
@@ -158,7 +236,14 @@ export default function PortalColaboradorPage() {
       }
 
       setCandidate(data.funcionario);
-      setAuthStep('confirm');
+      setPinInput('');
+      setPinConfirmInput('');
+
+      if (data.funcionario.has_pin) {
+        setAuthStep('pin_login');
+      } else {
+        setAuthStep('confirm');
+      }
     } catch {
       setAuthError('Erro ao consultar CPF. Tente novamente.');
     } finally {
@@ -166,10 +251,26 @@ export default function PortalColaboradorPage() {
     }
   };
 
-  // ====== IDENTITY CONFIRMATION ======
-  const handleConfirmIdentity = async () => {
+  // ====== SUBMIT PIN (PRIMEIRO ACESSO OU LOGIN) ======
+  const handleSubmitPin = async (e) => {
+    e.preventDefault();
     if (!candidate) return;
     setAuthError('');
+
+    const pinDigits = onlyDigits(pinInput);
+    if (pinDigits.length !== 4) {
+      setAuthError('Digite os 4 números da sua senha.');
+      return;
+    }
+
+    if (authStep === 'pin_setup') {
+      const confirmDigits = onlyDigits(pinConfirmInput);
+      if (pinDigits !== confirmDigits) {
+        setAuthError('As duas senhas não coincidem. Digite os mesmos 4 números.');
+        return;
+      }
+    }
+
     setAuthLoading(true);
     try {
       const res = await fetch('/api/portal/session', {
@@ -178,14 +279,21 @@ export default function PortalColaboradorPage() {
         body: JSON.stringify({
           cpf: onlyDigits(cpfInput),
           funcionario_id: candidate.id,
+          pin: pinDigits,
         }),
       });
 
       const data = await res.json();
       if (!res.ok) {
-        setAuthError(data.error || 'Não foi possível confirmar sua identidade.');
-        setAuthStep('cpf');
+        setAuthError(data.error || 'Não foi possível entrar.');
+        setPinInput('');
         return;
+      }
+
+      try {
+        sessionStorage.setItem(TAB_SESSION_KEY, '1');
+      } catch {
+        // ignore
       }
 
       await loadPortalData();
@@ -196,22 +304,31 @@ export default function PortalColaboradorPage() {
     }
   };
 
-  const handleRejectIdentity = () => {
-    setCandidate(null);
-    setCpfInput('');
+  // ====== FORGOT PIN REQUEST ======
+  const handleForgotPin = async () => {
+    if (!candidate) return;
     setAuthError('');
-    setAuthStep('cpf');
-  };
-
-  const handleLogout = async () => {
+    setForgotLoading(true);
     try {
-      await fetch('/api/portal/logout', { method: 'POST' });
+      const res = await fetch('/api/portal/forgot-pin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          cpf: onlyDigits(cpfInput),
+          funcionario_id: candidate.id,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setAuthError(data.error || 'Erro ao enviar solicitação.');
+        return;
+      }
+      setForgotSent(true);
+      setCandidate((prev) => (prev ? { ...prev, pin_reset_requested: true } : prev));
+    } catch {
+      setAuthError('Erro de conexão ao enviar solicitação.');
     } finally {
-      setPortalData(null);
-      setCandidate(null);
-      setCpfInput('');
-      setAuthError('');
-      setAuthStep('cpf');
+      setForgotLoading(false);
     }
   };
 
@@ -299,6 +416,11 @@ export default function PortalColaboradorPage() {
         }),
       });
 
+      if (res.status === 401) {
+        resetToCpfScreen('Sua sessão expirou. Faça login novamente.');
+        return;
+      }
+
       const data = await res.json();
       if (!res.ok) {
         addToast(data.error || 'Erro ao salvar hora extra.', 'error');
@@ -325,6 +447,12 @@ export default function PortalColaboradorPage() {
       const res = await fetch(`/api/portal/movimentacoes/${deleteTarget.id}`, {
         method: 'DELETE',
       });
+
+      if (res.status === 401) {
+        resetToCpfScreen('Sua sessão expirou. Faça login novamente.');
+        return;
+      }
+
       const data = await res.json();
       if (!res.ok) {
         addToast(data.error || 'Erro ao excluir lançamento.', 'error');
@@ -355,104 +483,303 @@ export default function PortalColaboradorPage() {
     );
   }
 
-  // ====== RENDER: FULL-SCREEN CPF & IDENTITY CONFIRM ======
-  if (authStep === 'cpf' || authStep === 'confirm') {
+  // ====== RENDER: STEP 1 — CPF ======
+  if (authStep === 'cpf') {
     const cpfDigitsCount = onlyDigits(cpfInput).length;
 
     return (
       <div className="portal-root">
-        {authStep === 'cpf' ? (
-          <form className="portal-auth-screen" onSubmit={handleLookupCpf}>
-            <div className="portal-auth-top">
-              <div className="portal-app-badge">
-                <span className="portal-app-badge-icon">⏱</span>
-                <span>TimeFlow • Colaborador</span>
-              </div>
-
-              <div className="portal-auth-heading">
-                <h1>Acesse seu banco de horas</h1>
-                <p>Informe seu CPF para consultar seu saldo e registrar suas horas extras.</p>
-              </div>
-
-              {authError && <div className="portal-error-box">{authError}</div>}
-
-              <div className="portal-cpf-block">
-                <label htmlFor="portal-cpf" className="portal-field-label">
-                  <span>Número do CPF</span>
-                  <span className="portal-digit-counter">{cpfDigitsCount}/11</span>
-                </label>
-                <input
-                  id="portal-cpf"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  className="portal-cpf-input"
-                  placeholder="000.000.000-00"
-                  maxLength={14}
-                  value={cpfInput}
-                  onChange={(e) => {
-                    setAuthError('');
-                    setCpfInput(formatCpf(e.target.value));
-                  }}
-                  autoFocus
-                  required
-                />
-              </div>
+        <form className="portal-auth-screen" onSubmit={handleLookupCpf}>
+          <div className="portal-auth-top">
+            <div className="portal-app-badge">
+              <span className="portal-app-badge-icon">⏱</span>
+              <span>TimeFlow • Colaborador</span>
             </div>
 
-            <div className="portal-auth-bottom">
-              <button
-                type="submit"
-                className="portal-btn portal-btn-primary portal-btn-full"
-                disabled={authLoading || cpfDigitsCount !== 11}
-              >
-                {authLoading ? 'Verificando CPF...' : 'Continuar →'}
-              </button>
-            </div>
-          </form>
-        ) : (
-          <div className="portal-auth-screen">
-            <div className="portal-auth-top">
-              <div className="portal-app-badge">
-                <span className="portal-app-badge-icon">✓</span>
-                <span>Confirmação de Identidade</span>
-              </div>
-
-              <div className="portal-auth-heading">
-                <h1>É você mesmo?</h1>
-                <p>Confira seu nome e unidade antes de acessar seu painel.</p>
-              </div>
-
-              {authError && <div className="portal-error-box">{authError}</div>}
-
-              <div className="portal-confirm-card">
-                <div className="portal-avatar-xl">{getInitials(candidate?.nome)}</div>
-                <div className="portal-confirm-eyebrow">Colaborador encontrado</div>
-                <div className="portal-confirm-name">{candidate?.nome}</div>
-                <div className="portal-confirm-loja">{candidate?.loja}</div>
-              </div>
+            <div className="portal-auth-heading">
+              <h1>Acesse seu banco de horas</h1>
+              <p>Informe seu CPF para consultar seu saldo e registrar suas horas extras.</p>
             </div>
 
-            <div className="portal-auth-bottom">
-              <button
-                type="button"
-                className="portal-btn portal-btn-success portal-btn-full"
-                onClick={handleConfirmIdentity}
-                disabled={authLoading}
-              >
-                {authLoading ? 'Abrindo painel...' : '✓ Sim, sou eu'}
-              </button>
-              <button
-                type="button"
-                className="portal-btn portal-btn-secondary portal-btn-full"
-                onClick={handleRejectIdentity}
-                disabled={authLoading}
-              >
-                Não sou eu, trocar CPF
-              </button>
+            {authNotice && <div className="portal-info-box">{authNotice}</div>}
+            {authError && <div className="portal-error-box">{authError}</div>}
+
+            <div className="portal-cpf-block">
+              <label htmlFor="portal-cpf" className="portal-field-label">
+                <span>Número do CPF</span>
+                <span className="portal-digit-counter">{cpfDigitsCount}/11</span>
+              </label>
+              <input
+                id="portal-cpf"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                className="portal-cpf-input"
+                placeholder="000.000.000-00"
+                maxLength={14}
+                value={cpfInput}
+                onChange={(e) => {
+                  setAuthError('');
+                  setCpfInput(formatCpf(e.target.value));
+                }}
+                autoFocus
+                required
+              />
             </div>
           </div>
-        )}
+
+          <div className="portal-auth-bottom">
+            <button
+              type="submit"
+              className="portal-btn portal-btn-primary portal-btn-full"
+              disabled={authLoading || cpfDigitsCount !== 11}
+            >
+              {authLoading ? 'Verificando CPF...' : 'Continuar →'}
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  // ====== RENDER: STEP 2A — FIRST ACCESS IDENTITY CONFIRM ======
+  if (authStep === 'confirm') {
+    return (
+      <div className="portal-root">
+        <div className="portal-auth-screen">
+          <div className="portal-auth-top">
+            <div className="portal-app-badge">
+              <span className="portal-app-badge-icon">✓</span>
+              <span>Primeiro Acesso</span>
+            </div>
+
+            <div className="portal-auth-heading">
+              <h1>É você mesmo?</h1>
+              <p>Confirme seu nome e unidade para cadastrar sua senha de 4 números.</p>
+            </div>
+
+            <div className="portal-confirm-card">
+              <div className="portal-avatar-xl">{getInitials(candidate?.nome)}</div>
+              <div className="portal-confirm-eyebrow">Colaborador encontrado</div>
+              <div className="portal-confirm-name">{candidate?.nome}</div>
+              <div className="portal-confirm-loja">{candidate?.loja}</div>
+            </div>
+          </div>
+
+          <div className="portal-auth-bottom">
+            <button
+              type="button"
+              className="portal-btn portal-btn-success portal-btn-full"
+              onClick={() => {
+                setAuthError('');
+                setPinInput('');
+                setPinConfirmInput('');
+                setAuthStep('pin_setup');
+              }}
+            >
+              ✓ Sim, sou eu — Criar senha
+            </button>
+            <button
+              type="button"
+              className="portal-btn portal-btn-secondary portal-btn-full"
+              onClick={() => resetToCpfScreen()}
+            >
+              Não sou eu, trocar CPF
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ====== RENDER: STEP 2B — CREATE 4-DIGIT PIN (FIRST ACCESS) ======
+  if (authStep === 'pin_setup') {
+    const pinDigits = onlyDigits(pinInput);
+    const confirmDigits = onlyDigits(pinConfirmInput);
+
+    return (
+      <div className="portal-root">
+        <form className="portal-auth-screen" onSubmit={handleSubmitPin}>
+          <div className="portal-auth-top">
+            <div className="portal-app-badge">
+              <span className="portal-app-badge-icon">🔐</span>
+              <span>Criar Senha</span>
+            </div>
+
+            <div className="portal-auth-heading">
+              <h1>Crie sua senha de 4 números</h1>
+              <p>Você usará essa senha junto com seu CPF nos próximos acessos.</p>
+            </div>
+
+            <div className="portal-user-pill">
+              <div className="portal-avatar-md">{getInitials(candidate?.nome)}</div>
+              <div className="portal-user-meta">
+                <div className="portal-greeting">{candidate?.nome}</div>
+                <div className="portal-loja-sub">{candidate?.loja}</div>
+              </div>
+            </div>
+
+            {authError && <div className="portal-error-box">{authError}</div>}
+
+            <div>
+              <label htmlFor="portal-pin-new" className="portal-field-label">
+                <span>Escolha 4 números</span>
+                <span className="portal-digit-counter">{pinDigits.length}/4</span>
+              </label>
+              <input
+                id="portal-pin-new"
+                type="password"
+                inputMode="numeric"
+                autoComplete="new-password"
+                className="portal-pin-input"
+                placeholder="••••"
+                maxLength={4}
+                value={pinInput}
+                onChange={(e) => {
+                  setAuthError('');
+                  setPinInput(onlyDigits(e.target.value).slice(0, 4));
+                }}
+                autoFocus
+                required
+              />
+            </div>
+
+            <div>
+              <label htmlFor="portal-pin-confirm" className="portal-field-label">
+                <span>Repita os 4 números</span>
+                <span className="portal-digit-counter">{confirmDigits.length}/4</span>
+              </label>
+              <input
+                id="portal-pin-confirm"
+                type="password"
+                inputMode="numeric"
+                autoComplete="new-password"
+                className="portal-pin-input"
+                placeholder="••••"
+                maxLength={4}
+                value={pinConfirmInput}
+                onChange={(e) => {
+                  setAuthError('');
+                  setPinConfirmInput(onlyDigits(e.target.value).slice(0, 4));
+                }}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="portal-auth-bottom">
+            <button
+              type="submit"
+              className="portal-btn portal-btn-success portal-btn-full"
+              disabled={authLoading || pinDigits.length !== 4 || confirmDigits.length !== 4}
+            >
+              {authLoading ? 'Salvando senha...' : 'Salvar senha e entrar'}
+            </button>
+            <button
+              type="button"
+              className="portal-btn portal-btn-secondary portal-btn-full"
+              onClick={() => resetToCpfScreen()}
+              disabled={authLoading}
+            >
+              Voltar
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  // ====== RENDER: STEP 2C — LOGIN WITH EXISTING 4-DIGIT PIN ======
+  if (authStep === 'pin_login') {
+    const pinDigits = onlyDigits(pinInput);
+
+    return (
+      <div className="portal-root">
+        <form className="portal-auth-screen" onSubmit={handleSubmitPin}>
+          <div className="portal-auth-top">
+            <div className="portal-app-badge">
+              <span className="portal-app-badge-icon">🔐</span>
+              <span>Acesso com Senha</span>
+            </div>
+
+            <div className="portal-auth-heading">
+              <h1>Olá, {getFirstName(candidate?.nome)}!</h1>
+              <p>Digite sua senha de 4 números para acessar seu banco de horas.</p>
+            </div>
+
+            <div className="portal-user-pill">
+              <div className="portal-avatar-md">{getInitials(candidate?.nome)}</div>
+              <div className="portal-user-meta">
+                <div className="portal-greeting">{candidate?.nome}</div>
+                <div className="portal-loja-sub">{candidate?.loja}</div>
+              </div>
+            </div>
+
+            {authError && <div className="portal-error-box">{authError}</div>}
+
+            {forgotSent ? (
+              <div className="portal-success-box">
+                ✅ Solicitação enviada ao administrativo! Assim que sua senha for redefinida, acesse novamente com seu CPF para criar uma nova senha de 4 números.
+              </div>
+            ) : candidate?.pin_reset_requested ? (
+              <div className="portal-info-box">
+                ⏳ Você já solicitou a redefinição de senha. Aguarde o administrativo liberar o novo cadastro.
+              </div>
+            ) : null}
+
+            <div>
+              <label htmlFor="portal-pin-login" className="portal-field-label">
+                <span>Senha de 4 números</span>
+                <span className="portal-digit-counter">{pinDigits.length}/4</span>
+              </label>
+              <input
+                id="portal-pin-login"
+                type="password"
+                inputMode="numeric"
+                autoComplete="current-password"
+                className="portal-pin-input"
+                placeholder="••••"
+                maxLength={4}
+                value={pinInput}
+                onChange={(e) => {
+                  setAuthError('');
+                  setPinInput(onlyDigits(e.target.value).slice(0, 4));
+                }}
+                autoFocus
+                required
+              />
+            </div>
+
+            {!forgotSent && (
+              <button
+                type="button"
+                className="portal-link-btn"
+                onClick={handleForgotPin}
+                disabled={forgotLoading || authLoading}
+              >
+                {forgotLoading ? 'Enviando solicitação...' : 'Esqueci minha senha'}
+              </button>
+            )}
+          </div>
+
+          <div className="portal-auth-bottom">
+            <button
+              type="submit"
+              className="portal-btn portal-btn-primary portal-btn-full"
+              disabled={authLoading || pinDigits.length !== 4}
+            >
+              {authLoading ? 'Entrando...' : 'Entrar →'}
+            </button>
+            <button
+              type="button"
+              className="portal-btn portal-btn-secondary portal-btn-full"
+              onClick={() => resetToCpfScreen()}
+              disabled={authLoading}
+            >
+              Trocar CPF
+            </button>
+          </div>
+        </form>
       </div>
     );
   }
@@ -494,7 +821,7 @@ export default function PortalColaboradorPage() {
               </div>
             </div>
 
-            <button type="button" className="portal-logout-btn" onClick={handleLogout}>
+            <button type="button" className="portal-logout-btn" onClick={() => handleLogout('manual')}>
               Sair
             </button>
           </div>

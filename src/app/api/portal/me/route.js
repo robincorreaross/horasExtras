@@ -1,5 +1,10 @@
 import sql from '@/lib/db';
-import { getBrazilTodayParts, getPortalSession } from '@/lib/portal-auth';
+import {
+  attachRefreshedPortalCookie,
+  clearPortalCookie,
+  getBrazilTodayParts,
+  getPortalSession,
+} from '@/lib/portal-auth';
 import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -10,7 +15,9 @@ export async function GET(request) {
   try {
     const session = await getPortalSession();
     if (!session) {
-      return NextResponse.json({ error: 'Sessão não autenticada' }, { status: 401 });
+      return clearPortalCookie(
+        NextResponse.json({ error: 'Sessão expirada' }, { status: 401 })
+      );
     }
 
     const employees = await sql`
@@ -85,7 +92,7 @@ export async function GET(request) {
     const currentMonthLastDay = new Date(brToday.year, brToday.monthIndex + 1, 0).getDate();
     const currentMonthMm = String(brToday.monthNumber).padStart(2, '0');
 
-    return NextResponse.json(
+    const response = NextResponse.json(
       {
         funcionario: {
           id: emp.id,
@@ -119,6 +126,8 @@ export async function GET(request) {
         },
       }
     );
+
+    return attachRefreshedPortalCookie(response, emp.id);
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

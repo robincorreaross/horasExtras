@@ -1,5 +1,7 @@
 import sql from '@/lib/db';
 import {
+  attachRefreshedPortalCookie,
+  clearPortalCookie,
   getPortalSession,
   isAllowedPortalMovementType,
   isDateInCurrentBrazilMonth,
@@ -11,7 +13,9 @@ export async function PUT(request, { params }) {
   try {
     const session = await getPortalSession();
     if (!session) {
-      return NextResponse.json({ error: 'Sessão expirada. Faça login novamente.' }, { status: 401 });
+      return clearPortalCookie(
+        NextResponse.json({ error: 'Sessão expirada. Faça login novamente.' }, { status: 401 })
+      );
     }
 
     const { id } = await params;
@@ -75,7 +79,7 @@ export async function PUT(request, { params }) {
       RETURNING *
     `;
 
-    return NextResponse.json(updated[0]);
+    return attachRefreshedPortalCookie(NextResponse.json(updated[0]), session.id);
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
@@ -86,7 +90,9 @@ export async function DELETE(request, { params }) {
   try {
     const session = await getPortalSession();
     if (!session) {
-      return NextResponse.json({ error: 'Sessão expirada. Faça login novamente.' }, { status: 401 });
+      return clearPortalCookie(
+        NextResponse.json({ error: 'Sessão expirada. Faça login novamente.' }, { status: 401 })
+      );
     }
 
     const { id } = await params;
@@ -121,7 +127,7 @@ export async function DELETE(request, { params }) {
       WHERE id = ${id} AND funcionario_id = ${session.id}
     `;
 
-    return NextResponse.json({ success: true });
+    return attachRefreshedPortalCookie(NextResponse.json({ success: true }), session.id);
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

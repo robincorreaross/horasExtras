@@ -2,7 +2,7 @@ import sql from '@/lib/db';
 import { normalizeCpf } from '@/lib/cpf';
 import { NextResponse } from 'next/server';
 
-// POST /api/portal/lookup - Localiza colaborador ativo pelo CPF para confirmação de identidade
+// POST /api/portal/lookup - Localiza colaborador ativo pelo CPF e informa se já possui senha de 4 dígitos
 export async function POST(request) {
   try {
     const body = await request.json();
@@ -16,7 +16,7 @@ export async function POST(request) {
     }
 
     const rows = await sql`
-      SELECT id, nome, loja, ativo
+      SELECT id, nome, loja, ativo, portal_pin_hash, portal_pin_reset_requested
       FROM colaboradores
       WHERE regexp_replace(COALESCE(cpf, ''), '\D', '', 'g') = ${cleanCpf}
       LIMIT 1
@@ -42,6 +42,8 @@ export async function POST(request) {
         id: emp.id,
         nome: emp.nome,
         loja: emp.loja || 'Sem unidade informada',
+        has_pin: Boolean(emp.portal_pin_hash),
+        pin_reset_requested: Boolean(emp.portal_pin_reset_requested),
       },
     });
   } catch (err) {

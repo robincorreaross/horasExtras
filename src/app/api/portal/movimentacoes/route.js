@@ -1,5 +1,7 @@
 import sql from '@/lib/db';
 import {
+  attachRefreshedPortalCookie,
+  clearPortalCookie,
   getPortalSession,
   isAllowedPortalMovementType,
   isDateInCurrentBrazilMonth,
@@ -11,7 +13,9 @@ export async function POST(request) {
   try {
     const session = await getPortalSession();
     if (!session) {
-      return NextResponse.json({ error: 'Sessão expirada. Faça login novamente.' }, { status: 401 });
+      return clearPortalCookie(
+        NextResponse.json({ error: 'Sessão expirada. Faça login novamente.' }, { status: 401 })
+      );
     }
 
     const body = await request.json();
@@ -45,7 +49,10 @@ export async function POST(request) {
       RETURNING *
     `;
 
-    return NextResponse.json(result[0], { status: 201 });
+    return attachRefreshedPortalCookie(
+      NextResponse.json(result[0], { status: 201 }),
+      session.id
+    );
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

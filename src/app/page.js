@@ -266,6 +266,24 @@ export default function Dashboard() {
     }
   };
 
+  const resetEmployeePin = async (emp) => {
+    if (!confirm(`Redefinir a senha do portal de ${emp.nome}? No próximo acesso, o colaborador poderá cadastrar uma nova senha de 4 números.`)) return;
+    try {
+      const res = await fetch(`/api/funcionarios/${emp.id}/reset-pin`, { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        addToast(data.error || 'Erro ao redefinir senha', 'error');
+        return;
+      }
+      addToast(`Senha do portal de ${emp.nome} redefinida com sucesso!`, 'success');
+      fetchFuncionarios();
+    } catch (err) {
+      addToast('Erro de comunicação ao redefinir senha', 'error');
+    }
+  };
+
+  const pinResetRequests = funcionarios.filter(f => f.portal_pin_reset_requested);
+
   // ====== MOVEMENTS ======
   const openAddMov = (emp, fromDetail = false) => {
     if (!fromDetail) setDetailEmployee(null);
@@ -476,6 +494,22 @@ export default function Dashboard() {
           >
             <span className="icon">👥</span>
             <span>Colaboradores</span>
+            {pinResetRequests.length > 0 && (
+              <span
+                style={{
+                  marginLeft: 'auto',
+                  background: 'var(--warning)',
+                  color: '#090d16',
+                  fontWeight: 800,
+                  fontSize: '0.72rem',
+                  padding: '0.1rem 0.45rem',
+                  borderRadius: '999px',
+                }}
+                title={`${pinResetRequests.length} solicitação(ões) de redefinição de senha`}
+              >
+                {pinResetRequests.length}
+              </span>
+            )}
           </button>
 
           <button
@@ -557,6 +591,67 @@ export default function Dashboard() {
 
         {/* CONTENT */}
         <main className="content-container">
+          {pinResetRequests.length > 0 && (
+            <div
+              style={{
+                background: 'rgba(245, 158, 11, 0.12)',
+                border: '1px solid rgba(245, 158, 11, 0.35)',
+                borderRadius: '14px',
+                padding: '1rem 1.25rem',
+                marginBottom: '1.25rem',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '0.75rem',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 700, color: '#fbbf24' }}>
+                <span>🔑</span>
+                <span>
+                  {pinResetRequests.length === 1
+                    ? '1 colaborador solicitou redefinição de senha do Portal:'
+                    : `${pinResetRequests.length} colaboradores solicitaram redefinição de senha do Portal:`}
+                </span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                {pinResetRequests.map((emp) => (
+                  <div
+                    key={emp.id}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      flexWrap: 'wrap',
+                      gap: '0.5rem',
+                      background: 'rgba(9, 13, 22, 0.45)',
+                      padding: '0.65rem 0.9rem',
+                      borderRadius: '10px',
+                    }}
+                  >
+                    <div>
+                      <strong style={{ color: '#f8fafc' }}>{emp.nome}</strong>
+                      {emp.loja && (
+                        <span style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginLeft: '0.5rem' }}>
+                          ({emp.loja})
+                        </span>
+                      )}
+                      {emp.portal_pin_reset_requested_at && (
+                        <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem', marginLeft: '0.65rem' }}>
+                          • {new Date(emp.portal_pin_reset_requested_at).toLocaleString('pt-BR')}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      className="btn btn-primary btn-xs"
+                      onClick={() => resetEmployeePin(emp)}
+                    >
+                      🔓 Redefinir Senha
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {loading ? (
             <div className="empty-state">
               <span className="spinner" style={{ width: 32, height: 32 }}></span>
@@ -823,6 +918,16 @@ export default function Dashboard() {
                           </td>
                           <td style={{ textAlign: 'right' }}>
                             <div style={{ display: 'flex', gap: '0.35rem', justifyContent: 'flex-end' }}>
+                              {(emp.has_portal_pin || emp.portal_pin_reset_requested) && (
+                                <button
+                                  className="btn btn-secondary btn-xs"
+                                  onClick={() => resetEmployeePin(emp)}
+                                  title={emp.portal_pin_reset_requested ? 'Solicitou redefinição de senha do portal' : 'Redefinir senha do portal (4 dígitos)'}
+                                  style={emp.portal_pin_reset_requested ? { borderColor: 'var(--warning)', color: '#fbbf24' } : undefined}
+                                >
+                                  🔑
+                                </button>
+                              )}
                               <button className="btn btn-secondary btn-xs" onClick={() => openEditEmployee(emp)} title="Editar dados cadastrais">
                                 ✏️ Editar
                               </button>

@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import { cookies } from 'next/headers';
 
 export const PORTAL_COOKIE_NAME = 'portal_session';
-const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 dias
+export const SESSION_IDLE_SECONDS = 60 * 60; // 60 minutos de inatividade
 const ALLOWED_PORTAL_TYPES = new Set(['extra_50', 'extra_100']);
 
 function getSecret() {
@@ -21,10 +21,36 @@ function sign(payloadB64) {
     .digest('base64url');
 }
 
+export function isValidFourDigitPin(pin) {
+  return /^\d{4}$/.test(String(pin ?? ''));
+}
+
+export function hashPin(pin) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(pin), salt, 32).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+export function verifyPin(pin, storedHash) {
+  if (!storedHash || typeof storedHash !== 'string' || !storedHash.includes(':')) {
+    return false;
+  }
+  const [salt, keyHex] = storedHash.split(':');
+  if (!salt || !keyHex) return false;
+  try {
+    const derived = crypto.scryptSync(String(pin), salt, 32);
+    const keyBuf = Buffer.from(keyHex, 'hex');
+    if (derived.length !== keyBuf.length) return false;
+    return crypto.timingSafeEqual(derived, keyBuf);
+  } catch {
+    return false;
+  }
+}
+
 export function createPortalToken(funcionarioId) {
   const payload = {
     id: String(funcionarioId),
-    exp: Math.floor(Date.now() / 1000) + SESSION_MAX_AGE_SECONDS,
+    exp: Math.floor(Date.now() / 1000) + SESSION_IDLE_SECONDS,
   };
   const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const signature = sign(payloadB64);
@@ -62,14 +88,34 @@ export async function getPortalSession() {
   return verifyPortalToken(token);
 }
 
+/**
+ * Cookie de sessão puro (sem maxAge/expires):
+ * é descartado pelo navegador ao fechar e expira no servidor após 60 min sem atividade.
+ */
 export function getPortalCookieOptions() {
   return {
     httpOnly: true,
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
     path: '/',
-    maxAge: SESSION_MAX_AGE_SECONDS,
   };
+}
+
+export function attachRefreshedPortalCookie(response, funcionarioId) {
+  const freshToken = createPortalToken(funcionarioId);
+  response.cookies.set(PORTAL_COOKIE_NAME, freshToken, getPortalCookieOptions());
+  return response;
+}
+
+export function clearPortalCookie(response) {
+  response.cookies.set(PORTAL_COOKIE_NAME, '', {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: 0,
+  });
+  return response;
 }
 
 export function getBrazilTodayParts() {
