@@ -9,23 +9,28 @@ const MONTH_NAMES = [
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro',
 ];
 
-const WEEKDAYS_PT = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const WEEKDAYS_PT = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
 const TIPO_LABELS = {
-  extra_50: 'Extra 50%',
-  extra_100: 'Extra 100%',
+  extra_50: 'Hora Extra 50%',
+  extra_100: 'Hora Extra 100%',
   domingo_menos_1: 'Domingo -1',
   falta: 'Falta',
   pagamento_horas: 'Pagamento de Horas',
 };
 
-const QUICK_HOURS = ['0.5', '1', '1.5', '2', '3', '4', '8'];
+const QUICK_HOURS = ['0.5', '1', '1.5', '2', '3', '4', '6', '8'];
 
 function getInitials(name) {
   if (!name) return '?';
   const parts = name.trim().split(/\s+/);
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function getFirstName(name) {
+  if (!name) return 'Colaborador';
+  return name.trim().split(/\s+/)[0];
 }
 
 function formatHours(val, showSign = false) {
@@ -43,7 +48,7 @@ function formatDatePt(dateValue) {
   if (!y || !m || !d) return iso;
   const dt = new Date(Date.UTC(y, m - 1, d));
   const weekday = WEEKDAYS_PT[dt.getUTCDay()];
-  return `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y} • ${weekday}`;
+  return `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')} • ${weekday}`;
 }
 
 export default function PortalColaboradorPage() {
@@ -60,7 +65,7 @@ export default function PortalColaboradorPage() {
   const [selectedMonth, setSelectedMonth] = useState(null);
   const [selectedYear, setSelectedYear] = useState(null);
 
-  // Add/Edit Extra Hour Modal
+  // Add/Edit Extra Hour Sheet
   const [modalOpen, setModalOpen] = useState(false);
   const [editingMov, setEditingMov] = useState(null);
   const [formState, setFormState] = useState({
@@ -70,7 +75,7 @@ export default function PortalColaboradorPage() {
   });
   const [savingMov, setSavingMov] = useState(false);
 
-  // Delete Confirm Modal
+  // Delete Confirm Sheet
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [deletingMov, setDeletingMov] = useState(false);
 
@@ -82,7 +87,7 @@ export default function PortalColaboradorPage() {
     setToasts((prev) => [...prev, { id, msg, type }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3800);
+    }, 3500);
   }, []);
 
   const loadPortalData = useCallback(async (month = null, year = null) => {
@@ -242,7 +247,7 @@ export default function PortalColaboradorPage() {
     loadPortalData(current_month, current_year);
   };
 
-  // ====== EXTRA HOURS MODAL ======
+  // ====== EXTRA HOURS SHEET ======
   const openNewExtraModal = () => {
     if (!portalData?.periodo?.is_current_month) return;
     setEditingMov(null);
@@ -273,7 +278,7 @@ export default function PortalColaboradorPage() {
     }
     const parsedHoras = parseFloat(String(formState.horas).replace(',', '.'));
     if (isNaN(parsedHoras) || parsedHoras <= 0 || parsedHoras > 24) {
-      addToast('Informe uma quantidade de horas válida (ex: 1, 1.5, 2).', 'error');
+      addToast('Informe uma quantidade válida (ex: 1, 1.5, 2).', 'error');
       return;
     }
 
@@ -301,7 +306,7 @@ export default function PortalColaboradorPage() {
       }
 
       addToast(
-        editingMov ? 'Hora extra atualizada com sucesso!' : 'Hora extra lançada com sucesso!',
+        editingMov ? 'Hora extra atualizada!' : 'Hora extra lançada com sucesso!',
         'success'
       );
       setModalOpen(false);
@@ -336,41 +341,46 @@ export default function PortalColaboradorPage() {
     }
   };
 
-  // ====== RENDER: LOADING INITIAL SESSION ======
+  // ====== RENDER: LOADING ======
   if (authStep === 'checking') {
     return (
-      <div className="portal-auth-wrap">
-        <div className="portal-auth-card" style={{ textAlign: 'center', padding: '2.5rem 1.5rem' }}>
-          <div className="portal-brand-icon" style={{ margin: '0 auto 1rem' }}>⏱</div>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
-            Carregando seu portal...
+      <div className="portal-root">
+        <div className="portal-auth-screen" style={{ justifyContent: 'center', alignItems: 'center', gap: '1rem' }}>
+          <div className="portal-avatar-xl" style={{ marginBottom: 0 }}>⏱</div>
+          <p style={{ color: '#94a3b8', fontSize: '1.05rem', fontWeight: 600 }}>
+            Carregando suas horas...
           </p>
         </div>
       </div>
     );
   }
 
-  // ====== RENDER: CPF INPUT OR IDENTITY CONFIRMATION ======
+  // ====== RENDER: FULL-SCREEN CPF & IDENTITY CONFIRM ======
   if (authStep === 'cpf' || authStep === 'confirm') {
+    const cpfDigitsCount = onlyDigits(cpfInput).length;
+
     return (
-      <div className="portal-auth-wrap">
-        <div className="portal-auth-card">
-          <div className="portal-brand">
-            <div className="portal-brand-icon">⏱</div>
-            <h1>Portal do Colaborador</h1>
-            <p>
-              {authStep === 'cpf'
-                ? 'Digite seu CPF para consultar seu saldo e lançar suas horas extras.'
-                : 'Encontramos seu cadastro. Confirme se os dados abaixo são seus.'}
-            </p>
-          </div>
+      <div className="portal-root">
+        {authStep === 'cpf' ? (
+          <form className="portal-auth-screen" onSubmit={handleLookupCpf}>
+            <div className="portal-auth-top">
+              <div className="portal-app-badge">
+                <span className="portal-app-badge-icon">⏱</span>
+                <span>TimeFlow • Colaborador</span>
+              </div>
 
-          {authError && <div className="portal-error-box">{authError}</div>}
+              <div className="portal-auth-heading">
+                <h1>Acesse seu banco de horas</h1>
+                <p>Informe seu CPF para consultar seu saldo e registrar suas horas extras.</p>
+              </div>
 
-          {authStep === 'cpf' ? (
-            <form onSubmit={handleLookupCpf}>
-              <div className="portal-field">
-                <label htmlFor="portal-cpf">Seu CPF</label>
+              {authError && <div className="portal-error-box">{authError}</div>}
+
+              <div className="portal-cpf-block">
+                <label htmlFor="portal-cpf" className="portal-field-label">
+                  <span>Número do CPF</span>
+                  <span className="portal-digit-counter">{cpfDigitsCount}/11</span>
+                </label>
                 <input
                   id="portal-cpf"
                   type="text"
@@ -380,55 +390,74 @@ export default function PortalColaboradorPage() {
                   placeholder="000.000.000-00"
                   maxLength={14}
                   value={cpfInput}
-                  onChange={(e) => setCpfInput(formatCpf(e.target.value))}
+                  onChange={(e) => {
+                    setAuthError('');
+                    setCpfInput(formatCpf(e.target.value));
+                  }}
                   autoFocus
                   required
                 />
               </div>
+            </div>
 
+            <div className="portal-auth-bottom">
               <button
                 type="submit"
                 className="portal-btn portal-btn-primary portal-btn-full"
-                disabled={authLoading || onlyDigits(cpfInput).length !== 11}
+                disabled={authLoading || cpfDigitsCount !== 11}
               >
-                {authLoading ? 'Verificando...' : 'Continuar'}
+                {authLoading ? 'Verificando CPF...' : 'Continuar →'}
               </button>
-            </form>
-          ) : (
-            <div>
-              <div className="portal-confirm-box">
-                <div className="portal-avatar-lg">{getInitials(candidate?.nome)}</div>
-                <div className="portal-confirm-label">Você é este colaborador?</div>
+            </div>
+          </form>
+        ) : (
+          <div className="portal-auth-screen">
+            <div className="portal-auth-top">
+              <div className="portal-app-badge">
+                <span className="portal-app-badge-icon">✓</span>
+                <span>Confirmação de Identidade</span>
+              </div>
+
+              <div className="portal-auth-heading">
+                <h1>É você mesmo?</h1>
+                <p>Confira seu nome e unidade antes de acessar seu painel.</p>
+              </div>
+
+              {authError && <div className="portal-error-box">{authError}</div>}
+
+              <div className="portal-confirm-card">
+                <div className="portal-avatar-xl">{getInitials(candidate?.nome)}</div>
+                <div className="portal-confirm-eyebrow">Colaborador encontrado</div>
                 <div className="portal-confirm-name">{candidate?.nome}</div>
                 <div className="portal-confirm-loja">{candidate?.loja}</div>
               </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                <button
-                  type="button"
-                  className="portal-btn portal-btn-primary portal-btn-full"
-                  onClick={handleConfirmIdentity}
-                  disabled={authLoading}
-                >
-                  {authLoading ? 'Entrando...' : '✓ Sim, sou eu'}
-                </button>
-                <button
-                  type="button"
-                  className="portal-btn portal-btn-secondary portal-btn-full"
-                  onClick={handleRejectIdentity}
-                  disabled={authLoading}
-                >
-                  Não sou eu, digitar outro CPF
-                </button>
-              </div>
             </div>
-          )}
-        </div>
+
+            <div className="portal-auth-bottom">
+              <button
+                type="button"
+                className="portal-btn portal-btn-success portal-btn-full"
+                onClick={handleConfirmIdentity}
+                disabled={authLoading}
+              >
+                {authLoading ? 'Abrindo painel...' : '✓ Sim, sou eu'}
+              </button>
+              <button
+                type="button"
+                className="portal-btn portal-btn-secondary portal-btn-full"
+                onClick={handleRejectIdentity}
+                disabled={authLoading}
+              >
+                Não sou eu, trocar CPF
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
 
-  // ====== RENDER: AUTHENTICATED EMPLOYEE DASHBOARD ======
+  // ====== RENDER: AUTHENTICATED NATIVE APP DASHBOARD ======
   const emp = portalData?.funcionario;
   const periodo = portalData?.periodo;
   const resumo = portalData?.resumo;
@@ -441,7 +470,7 @@ export default function PortalColaboradorPage() {
     saldoAtual > 0 ? 'Crédito' : saldoAtual < 0 ? 'Débito' : 'Zerado';
 
   return (
-    <div className="portal-shell">
+    <div className="portal-root">
       {/* TOASTS */}
       {toasts.length > 0 && (
         <div className="portal-toast-stack">
@@ -453,216 +482,226 @@ export default function PortalColaboradorPage() {
         </div>
       )}
 
-      {/* STICKY HEADER */}
-      <header className="portal-header">
-        <div className="portal-header-inner">
-          <div className="portal-user-info">
-            <div className="portal-avatar-sm">{getInitials(emp?.nome)}</div>
-            <div className="portal-user-text">
-              <div className="portal-user-name">{emp?.nome}</div>
-              <div className="portal-user-loja">{emp?.loja || 'Banco de Horas'}</div>
+      <div className="portal-app-shell">
+        {/* STICKY APP HEADER */}
+        <header className="portal-header">
+          <div className="portal-header-row">
+            <div className="portal-user-row">
+              <div className="portal-avatar-md">{getInitials(emp?.nome)}</div>
+              <div className="portal-user-meta">
+                <div className="portal-greeting">Olá, {getFirstName(emp?.nome)}</div>
+                <div className="portal-loja-sub">{emp?.loja || 'Banco de Horas'}</div>
+              </div>
             </div>
+
+            <button type="button" className="portal-logout-btn" onClick={handleLogout}>
+              Sair
+            </button>
           </div>
+        </header>
 
-          <button type="button" className="portal-logout-btn" onClick={handleLogout}>
-            Sair
-          </button>
-        </div>
-      </header>
+        {/* MAIN CONTENT */}
+        <main className="portal-main">
+          {/* MONTH SWITCHER */}
+          <section className="portal-month-bar">
+            <button
+              type="button"
+              className="portal-month-arrow"
+              onClick={() => handleChangeMonth(-1)}
+              disabled={loadingData}
+              aria-label="Mês anterior"
+            >
+              ‹
+            </button>
 
-      {/* MAIN CONTAINER */}
-      <main className="portal-main">
-        {/* MONTH SWITCHER */}
-        <section className="portal-month-bar">
-          <button
-            type="button"
-            className="portal-month-nav-btn"
-            onClick={() => handleChangeMonth(-1)}
-            disabled={loadingData}
-            aria-label="Mês anterior"
-          >
-            ‹
-          </button>
+            <div className="portal-month-center">
+              <span className="portal-month-name">
+                {selectedMonth !== null ? `${MONTH_NAMES[selectedMonth]} ${selectedYear}` : '...'}
+              </span>
+              <span className={`portal-month-badge ${isCurrentMonth ? 'current' : 'readonly'}`}>
+                {isCurrentMonth ? 'Mês atual' : 'Somente visualização'}
+              </span>
+            </div>
 
-          <div className="portal-month-center">
-            <span className="portal-month-title">
-              {selectedMonth !== null ? `${MONTH_NAMES[selectedMonth]} ${selectedYear}` : '...'}
+            <button
+              type="button"
+              className="portal-month-arrow"
+              onClick={() => handleChangeMonth(1)}
+              disabled={loadingData || isCurrentMonth}
+              aria-label="Próximo mês"
+            >
+              ›
+            </button>
+          </section>
+
+          {!isCurrentMonth && (
+            <button
+              type="button"
+              className="portal-back-today"
+              onClick={handleBackToCurrentMonth}
+            >
+              ↩ Voltar para o mês atual
+            </button>
+          )}
+
+          {/* HERO BALANCE CARD */}
+          <section className="portal-hero-card">
+            <div className="portal-hero-top">
+              <div>
+                <div className="portal-hero-label">Saldo total atualizado</div>
+                <div className={`portal-hero-value ${saldoClass}`}>
+                  {formatHours(saldoAtual, true)}
+                </div>
+              </div>
+              <span className={`portal-status-pill ${saldoClass}`}>
+                {saldoStatusLabel}
+              </span>
+            </div>
+
+            <div className="portal-metrics-grid">
+              <div className="portal-metric-tile">
+                <div className="portal-metric-label">Saldo anterior</div>
+                <div className="portal-metric-value">
+                  {formatHours(resumo?.saldo_anterior ?? 0, true)}
+                </div>
+              </div>
+
+              <div className="portal-metric-tile">
+                <div className="portal-metric-label">Débitos no mês</div>
+                <div className={`portal-metric-value ${(resumo?.total_debitos ?? 0) > 0 ? 'red' : ''}`}>
+                  {(resumo?.total_debitos ?? 0) > 0 ? `-${formatHours(resumo.total_debitos)}` : '0h'}
+                </div>
+              </div>
+
+              <div className="portal-metric-tile">
+                <div className="portal-metric-label">Extra 50%</div>
+                <div className="portal-metric-value green">
+                  {formatHours(resumo?.extra_50 ?? 0, (resumo?.extra_50 ?? 0) > 0)}
+                </div>
+              </div>
+
+              <div className="portal-metric-tile">
+                <div className="portal-metric-label">Extra 100%</div>
+                <div className="portal-metric-value cyan">
+                  {formatHours(resumo?.extra_100 ?? 0, (resumo?.extra_100 ?? 0) > 0)}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {!isCurrentMonth && (
+            <div className="portal-readonly-banner">
+              🔒 Meses anteriores ficam disponíveis apenas para consulta. Para lançar ou alterar horas extras, volte ao mês atual.
+            </div>
+          )}
+
+          {/* MOVEMENTS LIST */}
+          <div className="portal-section-head">
+            <h2 className="portal-section-title">Lançamentos do mês</h2>
+            <span className="portal-section-count">
+              {movimentacoes.length} {movimentacoes.length === 1 ? 'item' : 'itens'}
             </span>
-            <span className={`portal-month-pill ${isCurrentMonth ? 'current' : 'readonly'}`}>
-              {isCurrentMonth ? 'Mês atual' : 'Somente visualização'}
-            </span>
           </div>
 
-          <button
-            type="button"
-            className="portal-month-nav-btn"
-            onClick={() => handleChangeMonth(1)}
-            disabled={loadingData || isCurrentMonth}
-            aria-label="Próximo mês"
-          >
-            ›
-          </button>
-        </section>
-
-        {!isCurrentMonth && (
-          <button
-            type="button"
-            className="portal-back-current"
-            onClick={handleBackToCurrentMonth}
-          >
-            ↩ Voltar para o mês atual
-          </button>
-        )}
-
-        {/* HERO BALANCE CARD */}
-        <section className="portal-balance-card">
-          <div className="portal-balance-top">
-            <div>
-              <div className="portal-balance-label">Saldo Total Atualizado</div>
-              <div className={`portal-balance-value ${saldoClass}`}>
-                {formatHours(saldoAtual, true)}
-              </div>
+          {loadingData ? (
+            <div className="portal-empty">
+              <p className="portal-empty-title">Carregando lançamentos...</p>
             </div>
-            <span className={`portal-balance-tag ${saldoClass}`}>
-              {saldoStatusLabel}
-            </span>
-          </div>
-
-          <div className="portal-stats-grid">
-            <div className="portal-stat-box">
-              <div className="portal-stat-label">Saldo Anterior</div>
-              <div className="portal-stat-val">
-                {formatHours(resumo?.saldo_anterior ?? 0, true)}
-              </div>
+          ) : movimentacoes.length === 0 ? (
+            <div className="portal-empty">
+              <div className="portal-empty-icon">📋</div>
+              <p className="portal-empty-title">Nenhum lançamento neste mês</p>
+              <p className="portal-empty-desc">
+                {isCurrentMonth
+                  ? 'Toque no botão abaixo para adicionar suas horas extras 50% ou 100%.'
+                  : 'Não houve registros de horas neste período.'}
+              </p>
             </div>
+          ) : (
+            <div className="portal-mov-list">
+              {movimentacoes.map((mov) => {
+                const val = parseFloat(mov.horas_debito_credito || 0);
+                const isExtra = mov.tipo === 'extra_50' || mov.tipo === 'extra_100';
+                const canEdit = isCurrentMonth && isExtra;
 
-            <div className="portal-stat-box">
-              <div className="portal-stat-label">Extras no Mês</div>
-              <div className="portal-stat-val" style={{ color: 'var(--success)' }}>
-                {formatHours(resumo?.total_creditos ?? 0, true)}
-              </div>
-              <div className="portal-stat-sub">
-                50%: {formatHours(resumo?.extra_50 ?? 0)} · 100%: {formatHours(resumo?.extra_100 ?? 0)}
-              </div>
-            </div>
-
-            <div className="portal-stat-box">
-              <div className="portal-stat-label">Débitos no Mês</div>
-              <div className="portal-stat-val" style={{ color: (resumo?.total_debitos ?? 0) > 0 ? 'var(--danger)' : 'var(--text-primary)' }}>
-                {(resumo?.total_debitos ?? 0) > 0 ? `-${formatHours(resumo.total_debitos)}` : '0h'}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* PRIMARY CTA OR READONLY NOTICE */}
-        {isCurrentMonth ? (
-          <button
-            type="button"
-            className="portal-btn portal-btn-primary portal-btn-full"
-            onClick={openNewExtraModal}
-          >
-            ＋ Lançar Hora Extra (50% ou 100%)
-          </button>
-        ) : (
-          <div className="portal-readonly-banner">
-            🔒 Meses anteriores ficam disponíveis apenas para consulta. Para lançar ou alterar horas extras, acesse o mês atual.
-          </div>
-        )}
-
-        {/* MOVEMENTS LIST */}
-        <div className="portal-section-header">
-          <h2 className="portal-section-title">Movimentações do Mês</h2>
-          <span className="portal-section-count">
-            {movimentacoes.length} {movimentacoes.length === 1 ? 'registro' : 'registros'}
-          </span>
-        </div>
-
-        {loadingData ? (
-          <div className="portal-empty">
-            <p>Carregando movimentações...</p>
-          </div>
-        ) : movimentacoes.length === 0 ? (
-          <div className="portal-empty">
-            <div className="portal-empty-icon">📋</div>
-            <p style={{ fontWeight: 600, color: 'var(--text-primary)' }}>
-              Nenhuma movimentação neste mês
-            </p>
-            <p style={{ fontSize: '0.84rem', marginTop: '0.3rem' }}>
-              {isCurrentMonth
-                ? 'Toque no botão acima para registrar suas horas extras 50% ou 100%.'
-                : 'Não houve registros de horas neste período.'}
-            </p>
-          </div>
-        ) : (
-          <div className="portal-mov-list">
-            {movimentacoes.map((mov) => {
-              const val = parseFloat(mov.horas_debito_credito || 0);
-              const isExtra = mov.tipo === 'extra_50' || mov.tipo === 'extra_100';
-              const canEdit = isCurrentMonth && isExtra;
-
-              return (
-                <article key={mov.id} className="portal-mov-card">
-                  <div className="portal-mov-row">
-                    <div className="portal-mov-left">
-                      <span className={`portal-type-badge ${mov.tipo}`}>
-                        {TIPO_LABELS[mov.tipo] || mov.tipo}
-                      </span>
-                      <span className="portal-mov-date">
-                        {formatDatePt(mov.data_registro)}
-                      </span>
-                    </div>
-
-                    <div className={`portal-mov-hours ${val >= 0 ? 'credit' : 'debit'}`}>
-                      {formatHours(val, true)}
-                    </div>
-                  </div>
-
-                  <div className="portal-mov-actions">
-                    {canEdit ? (
-                      <div className="portal-mov-btn-group">
-                        <button
-                          type="button"
-                          className="portal-action-chip"
-                          onClick={() => openEditExtraModal(mov)}
-                        >
-                          ✏️ Editar
-                        </button>
-                        <button
-                          type="button"
-                          className="portal-action-chip delete"
-                          onClick={() => setDeleteTarget(mov)}
-                        >
-                          🗑️ Excluir
-                        </button>
+                return (
+                  <article key={mov.id} className={`portal-mov-card accent-${mov.tipo}`}>
+                    <div className="portal-mov-main">
+                      <div className="portal-mov-info">
+                        <span className="portal-mov-type">
+                          {TIPO_LABELS[mov.tipo] || mov.tipo}
+                        </span>
+                        <span className="portal-mov-date">
+                          {formatDatePt(mov.data_registro)}
+                        </span>
                       </div>
-                    ) : (
-                      <span className="portal-mov-lock">
-                        {!isExtra
-                          ? '🔒 Lançamento administrativo (somente visualização)'
-                          : '🔒 Mês fechado (somente visualização)'}
-                      </span>
-                    )}
-                  </div>
-                </article>
-              );
-            })}
+
+                      <div className={`portal-mov-hours ${val >= 0 ? 'credit' : 'debit'}`}>
+                        {formatHours(val, true)}
+                      </div>
+                    </div>
+
+                    <div className="portal-mov-footer">
+                      {canEdit ? (
+                        <div className="portal-mov-actions">
+                          <button
+                            type="button"
+                            className="portal-mov-btn"
+                            onClick={() => openEditExtraModal(mov)}
+                          >
+                            ✏️ Editar
+                          </button>
+                          <button
+                            type="button"
+                            className="portal-mov-btn delete"
+                            onClick={() => setDeleteTarget(mov)}
+                          >
+                            🗑️ Excluir
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="portal-mov-lock">
+                          {!isExtra
+                            ? '🔒 Registro administrativo (somente leitura)'
+                            : '🔒 Mês fechado (somente leitura)'}
+                        </span>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </main>
+
+        {/* STICKY BOTTOM CTA DOCK (ONLY IN CURRENT MONTH) */}
+        {isCurrentMonth && (
+          <div className="portal-bottom-dock">
+            <div className="portal-bottom-dock-inner">
+              <button
+                type="button"
+                className="portal-btn portal-btn-primary portal-btn-full"
+                onClick={openNewExtraModal}
+              >
+                ＋ Lançar Hora Extra
+              </button>
+            </div>
           </div>
         )}
-      </main>
+      </div>
 
-      {/* BOTTOM SHEET: LANÇAR / EDITAR HORA EXTRA */}
+      {/* NATIVE BOTTOM SHEET: ADD / EDIT EXTRA HOURS */}
       {modalOpen && (
         <div
-          className="portal-modal-backdrop"
+          className="portal-sheet-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget && !savingMov) setModalOpen(false);
           }}
         >
-          <div className="portal-modal-sheet">
+          <div className="portal-sheet">
             <div className="portal-sheet-handle" />
             <div className="portal-sheet-header">
-              <h3>{editingMov ? '✏️ Editar Hora Extra' : '➕ Lançar Hora Extra'}</h3>
+              <h3>{editingMov ? 'Editar Hora Extra' : 'Nova Hora Extra'}</h3>
               <button
                 type="button"
                 className="portal-close-btn"
@@ -675,12 +714,12 @@ export default function PortalColaboradorPage() {
             </div>
 
             <form onSubmit={handleSaveExtra}>
-              <div className="portal-field">
-                <label>Tipo de Hora Extra</label>
+              <div className="portal-form-group">
+                <label>Tipo de hora extra</label>
                 <div className="portal-type-grid">
                   <button
                     type="button"
-                    className={`portal-type-option ${formState.tipo === 'extra_50' ? 'active-50' : ''}`}
+                    className={`portal-type-card ${formState.tipo === 'extra_50' ? 'active-50' : ''}`}
                     onClick={() => setFormState((prev) => ({ ...prev, tipo: 'extra_50' }))}
                   >
                     <strong>Extra 50%</strong>
@@ -688,7 +727,7 @@ export default function PortalColaboradorPage() {
                   </button>
                   <button
                     type="button"
-                    className={`portal-type-option ${formState.tipo === 'extra_100' ? 'active-100' : ''}`}
+                    className={`portal-type-card ${formState.tipo === 'extra_100' ? 'active-100' : ''}`}
                     onClick={() => setFormState((prev) => ({ ...prev, tipo: 'extra_100' }))}
                   >
                     <strong>Extra 100%</strong>
@@ -697,7 +736,7 @@ export default function PortalColaboradorPage() {
                 </div>
               </div>
 
-              <div className="portal-field">
+              <div className="portal-form-group">
                 <label htmlFor="portal-data">Dia</label>
                 <input
                   id="portal-data"
@@ -713,8 +752,8 @@ export default function PortalColaboradorPage() {
                 />
               </div>
 
-              <div className="portal-field">
-                <label htmlFor="portal-horas">Quantidade de Horas</label>
+              <div className="portal-form-group">
+                <label htmlFor="portal-horas">Quantidade de horas</label>
                 <input
                   id="portal-horas"
                   type="number"
@@ -744,7 +783,7 @@ export default function PortalColaboradorPage() {
                 </div>
               </div>
 
-              <div className="portal-sheet-footer">
+              <div className="portal-sheet-actions">
                 <button
                   type="button"
                   className="portal-btn portal-btn-secondary"
@@ -763,8 +802,8 @@ export default function PortalColaboradorPage() {
                   {savingMov
                     ? 'Salvando...'
                     : editingMov
-                      ? 'Salvar Alteração'
-                      : 'Salvar Hora Extra'}
+                      ? 'Salvar alteração'
+                      : 'Salvar hora extra'}
                 </button>
               </div>
             </form>
@@ -772,18 +811,18 @@ export default function PortalColaboradorPage() {
         </div>
       )}
 
-      {/* DELETE CONFIRM MODAL */}
+      {/* NATIVE BOTTOM SHEET: CONFIRM DELETE */}
       {deleteTarget && (
         <div
-          className="portal-modal-backdrop"
+          className="portal-sheet-backdrop"
           onClick={(e) => {
             if (e.target === e.currentTarget && !deletingMov) setDeleteTarget(null);
           }}
         >
-          <div className="portal-modal-sheet">
+          <div className="portal-sheet">
             <div className="portal-sheet-handle" />
             <div className="portal-sheet-header">
-              <h3>🗑️ Excluir Hora Extra</h3>
+              <h3>Excluir lançamento?</h3>
               <button
                 type="button"
                 className="portal-close-btn"
@@ -795,19 +834,19 @@ export default function PortalColaboradorPage() {
               </button>
             </div>
 
-            <p style={{ color: 'var(--text-secondary)', fontSize: '0.92rem', lineHeight: 1.5 }}>
-              Tem certeza que deseja excluir o lançamento de{' '}
-              <strong style={{ color: 'var(--text-primary)' }}>
+            <p style={{ color: '#cbd5e1', fontSize: '1rem', lineHeight: 1.5 }}>
+              Deseja realmente excluir{' '}
+              <strong style={{ color: '#ffffff' }}>
                 {TIPO_LABELS[deleteTarget.tipo]} ({formatHours(deleteTarget.horas_debito_credito, true)})
               </strong>{' '}
               do dia{' '}
-              <strong style={{ color: 'var(--text-primary)' }}>
+              <strong style={{ color: '#ffffff' }}>
                 {formatDatePt(deleteTarget.data_registro)}
               </strong>
               ?
             </p>
 
-            <div className="portal-sheet-footer">
+            <div className="portal-sheet-actions">
               <button
                 type="button"
                 className="portal-btn portal-btn-secondary"
