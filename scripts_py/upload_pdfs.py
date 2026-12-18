@@ -25,9 +25,7 @@ SUPABASE_API_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSI
 SUPABASE_PROJETO_URL = "https://vfpgqqfqoxfzwigntcua.supabase.co"
 
 DIRS_CONTAS = [
-    r"D:\work-Ross\Administrativo\Docs Colaboradores\enviarExtrato\extrato_contas",
-    r"D:\work-projetos_ross\scripts_diversos\download-contas\downloads_clientes",
-    r"D:\work-Ross\Administrativo\Docs Colaboradores\enviarExtrato"
+    r"D:\work-Ross\Administrativo\Docs Colaboradores\enviarExtrato\extrato_contas"
 ]
 
 DIRS_HOLERITES = [

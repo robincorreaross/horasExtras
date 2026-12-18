@@ -16,9 +16,7 @@ function getSupabaseClient() {
 }
 
 const DIRS_CONTAS = [
-  `D:\\work-Ross\\Administrativo\\Docs Colaboradores\\enviarExtrato\\extrato_contas`,
-  `D:\\work-projetos_ross\\scripts_diversos\\download-contas\\downloads_clientes`,
-  `D:\\work-Ross\\Administrativo\\Docs Colaboradores\\enviarExtrato`
+  `D:\\work-Ross\\Administrativo\\Docs Colaboradores\\enviarExtrato\\extrato_contas`
 ];
 
 const DIRS_HOLERITES = [
