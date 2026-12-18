@@ -50,7 +50,12 @@ export async function POST(request) {
 
 Olá, ${func.nome}! Tudo bem?
 
-⏱️ Passando para lembrar: se tiver *horas extras ou faltas* para repassar referentes a este mês, por favor, envie-me hoje!
+⏱️ Agora você pode acessar seu painel de horas extras pelo link:
+https://horasfarmasete.vercel.app/portal
+
+Acesse e preencha suas horas extras, caso tenha.
+
+Qualquer erro ou dúvida, me acione por aqui mesmo no WhatsApp.
 
 *Obrigado!*`;
 
